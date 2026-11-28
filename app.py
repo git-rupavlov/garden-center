@@ -6,6 +6,7 @@ from psycopg.rows import dict_row
 import paho.mqtt.client as mqtt
 from fastapi import FastAPI, Query
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, AwareDatetime, Field
 
 DB = os.environ.get("DATABASE_URL", "postgresql://garden:garden-dev@localhost/garden")
@@ -71,10 +72,16 @@ async def lifespan(app):
     yield
     client.disconnect()
     client.loop_stop()
-app=FastAPI(title="Garden Center",version="0.1.0",lifespan=lifespan)
+app=FastAPI(title="Garden Center",version="0.2.0",lifespan=lifespan)
 @app.get("/")
 def home():
-    return FileResponse("frontend/index.html")
+    return FileResponse("frontend/dist/index.html")
+app.mount("/assets", StaticFiles(directory="frontend/dist/assets", check_dir=False), name="assets")
+@app.get("/api/health")
+def health():
+    with connect() as c:
+        c.execute("SELECT 1")
+    return {"status":"ok"}
 @app.get("/api/sites")
 def sites():
     with connect() as c:

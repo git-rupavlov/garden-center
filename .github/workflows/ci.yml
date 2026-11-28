@@ -1,0 +1,23 @@
+name: NMS integration
+on:
+  pull_request:
+  push:
+    branches: ["feature/nms-mvp", "main"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - run: python3 tests/smoke.py
+      - run: docker compose stop simulator
+      - run: |
+          sleep 50
+          python3 -c 'import json,urllib.request; assert any(i["severity"]=="critical" for i in json.load(urllib.request.urlopen("http://localhost:8080/api/issues?site=demo-outdoor")))'
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
