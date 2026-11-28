@@ -1,0 +1,39 @@
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: garden
+      POSTGRES_PASSWORD: garden-dev
+      POSTGRES_DB: garden
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garden"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  mqtt:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,Z
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://garden:garden-dev@db/garden
+      MQTT_HOST: mqtt
+    depends_on:
+      db:
+        condition: service_healthy
+      mqtt:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8080:8000"
+  simulator:
+    build: .
+    command: ["python", "simulator.py"]
+    environment:
+      MQTT_HOST: mqtt
+    depends_on:
+      - mqtt
+volumes:
+  db:
