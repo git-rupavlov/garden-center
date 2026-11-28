@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build -d
+      - run: docker compose exec -T app python -m unittest discover -s tests -p "test_*.py"
       - run: python3 tests/smoke.py
       - run: docker compose stop simulator
       - run: |
