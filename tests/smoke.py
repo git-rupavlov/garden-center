@@ -20,3 +20,19 @@ assert get("/api/history"+q+"&hours=1")
 with urllib.request.urlopen(BASE,timeout=5) as r:
     assert b"Garden Center" in r.read()
 print("Telemetry and dashboard smoke checks passed")
+
+def write(path,body,method="POST"):
+    req=urllib.request.Request(BASE+path,data=json.dumps(body).encode(),headers={"Content-Type":"application/json"},method=method)
+    with urllib.request.urlopen(req,timeout=5) as r:return json.load(r)
+prefix="/api/design/demo-outdoor"
+assert get(prefix+"/sensors")
+area=write(prefix+"/zones",{"name":"Test area","kind":"area","frost_c":-3,"stale_seconds":45})
+bed=write(prefix+"/zones",{"name":"Test bed","kind":"bed","parent_id":area["id"]})
+write(prefix+"/profiles/sim-01",{"zone_id":bed["id"]},"PUT")
+assert get(prefix+"/profiles/sim-01/policy")=={"frost_c":-3,"stale_seconds":45}
+point=write(prefix+"/points",{"label":"Test location","metric":"soil_temperature","depth_cm":10,"zone_id":bed["id"]})
+assert point["id"] in [p["id"] for p in get(prefix+"/points")]
+sensor=get(prefix+"/sensors")[0]
+cal=write("/api/design/sensors/"+sensor["id"]+"/calibrations",{"metric":"air_temperature","scale":1,"offset_value":0.2})
+assert get("/api/design/sensors/"+sensor["id"]+"/calibrations")[0]["id"]==cal["id"]
+print("Design inventory and policy checks passed")

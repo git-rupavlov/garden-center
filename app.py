@@ -1,4 +1,5 @@
 import os, json, logging, math
+import inventory
 from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 import psycopg
@@ -36,6 +37,7 @@ def init_db():
         value double precision NOT NULL, unit text NOT NULL,
         PRIMARY KEY(ts,site,device,sensor,metric,depth_cm));""")
         c.execute("CREATE INDEX IF NOT EXISTS readings_site_time ON readings(site,ts DESC)")
+        inventory.initialize(c)
 def ingest(topic, payload):
     parts = topic.split("/")
     if len(parts)!=5 or parts[:2]!=["agro","v1"] or parts[4]!="telemetry":
@@ -50,7 +52,9 @@ def ingest(topic, payload):
     with connect() as c:
         c.execute("""INSERT INTO devices VALUES (%s,%s,now()) ON CONFLICT(site,device)
         DO UPDATE SET last_seen=now()""",(site,device))
+        inventory.discover_device(c,site,device)
         for m in p.measurements:
+            inventory.discover_sensor(c,site,device,m.sensor_id,p.timestamp)
             c.execute("""INSERT INTO readings VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT DO NOTHING""",(p.timestamp,site,device,m.sensor_id,m.metric,m.depth_cm,m.value,m.unit))
 def on_message(client, userdata, msg):
@@ -72,7 +76,8 @@ async def lifespan(app):
     yield
     client.disconnect()
     client.loop_stop()
-app=FastAPI(title="Garden Center",version="0.2.0",lifespan=lifespan)
+app=FastAPI(title="Garden Center",version="0.3.0",lifespan=lifespan)
+app.include_router(inventory.router)
 @app.get("/")
 def home():
     return FileResponse("frontend/dist/index.html")
@@ -85,11 +90,14 @@ def health():
 @app.get("/api/sites")
 def sites():
     with connect() as c:
-        return [r["site"] for r in c.execute("SELECT DISTINCT site FROM devices ORDER BY site")]
+        return [r["site"] for r in c.execute("SELECT id AS site FROM sites ORDER BY id")]
 @app.get("/api/devices")
 def devices(site: str):
     with connect() as c:
-        return c.execute("""SELECT *, now()-last_seen<interval '45 seconds' AS online FROM devices WHERE site=%s ORDER BY device""",(site,)).fetchall()
+        rows=c.execute("""SELECT * FROM devices WHERE site=%s ORDER BY device""",(site,)).fetchall()
+        for d in rows:
+            d["online"]=d["last_seen"]>=datetime.now(timezone.utc)-timedelta(seconds=inventory.effective_policy(c,site,d["device"])["stale_seconds"])
+        return rows
 @app.get("/api/latest")
 def latest(site: str):
     with connect() as c:
@@ -100,10 +108,16 @@ def history(site: str, hours: int=Query(24,ge=1,le=720)):
         return c.execute("""SELECT date_bin(make_interval(secs => %s),ts,timestamptz '2000-01-01') AS ts,device,sensor,metric,depth_cm,avg(value) AS value,unit FROM readings WHERE site=%s AND ts>=now()-make_interval(hours => %s) GROUP BY 1,2,3,4,5,7 ORDER BY 1""",(max(10,hours*3600//300),site,hours)).fetchall()
 @app.get("/api/issues")
 def issues(site: str):
-    result=[{"severity":"critical","message":d["device"]+" offline"} for d in devices(site) if not d["online"]]
+    result=[]
+    with connect() as c:
+        policies={d["device"]:inventory.effective_policy(c,site,d["device"]) for d in devices(site)}
+    for d in devices(site):
+        if d["last_seen"]<datetime.now(timezone.utc)-timedelta(seconds=policies.get(d["device"],{}).get("stale_seconds",45)):
+            result.append({"severity":"critical","message":d["device"]+" offline"})
     for r in latest(site):
-        if r["ts"]<datetime.now(timezone.utc)-timedelta(seconds=45):
+        p=policies.get(r["device"],{"stale_seconds":45,"frost_c":2})
+        if r["ts"]<datetime.now(timezone.utc)-timedelta(seconds=p["stale_seconds"]):
             result.append({"severity":"warning","message":r["sensor"]+" stale telemetry"})
-        elif r["metric"]=="air_temperature" and r["value"]<=2:
+        elif r["metric"]=="air_temperature" and r["value"]<=p["frost_c"]:
             result.append({"severity":"warning","message":r["sensor"]+" near freezing"})
     return result
