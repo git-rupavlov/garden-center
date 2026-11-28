@@ -1,5 +1,13 @@
 # Garden Center
 
-Agricultural NMS and environmental observability platform inspired by enterprise network assurance.
+Agricultural NMS and environmental observability.
 
-Phase 1: inventory, telemetry, historical visualization, sensor availability and environmental alerts. See the development branch for the initial implementation.
+## Quick start
+
+Run `podman compose up --build -d` and open http://localhost:8080.
+
+React/TypeScript and ECharts dashboard with inventory, assurance, interactive trends and soil depth heatmap. The UI is bundled locally in a multi-stage container build.
+
+[Run guide](docs/run.md) | [Architecture and roadmap](docs/architecture.md) | [CI](https://github.com/git-rupavlov/garden-center/actions)
+
+Development prototype with synthetic data. Not production hardened.

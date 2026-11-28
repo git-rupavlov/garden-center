@@ -1,0 +1,7 @@
+# Approved providers
+Open-Meteo: live forecast/reanalysis via Weather UI, saved as immutable JSON snapshots on explicit load.
+NASA POWER: POST /api/external/{site}/nasa-power?start=YYYY-MM-DD&end=YYYY-MM-DD, up to 31 days, UTC, raw JSON retained including fill value and parameter metadata.
+Meteostat: POST /api/external/{site}/meteostat?station=XXXXX&year=YYYY, explicit station chosen by operator, raw station CSV columns retained. Station series can contain estimates; do not label all values observed.
+Copernicus ERA5-Land: download via CDS account and accepted dataset license, then normalize CSV to the import JSON schema exposed in Swagger. No CDS credentials stored.
+ISRIC SoilGrids: obtain raster data via WCS/WebDAV and sample with GIS software, then import normalized JSON with depth intervals and original units. REST service currently paused; no live REST dependency.
+GET /api/external/providers and /api/external/{site}/snapshots list supported providers and saved datasets. GET /api/external/{site}/snapshots/{id} returns original payload. Source URLs and units retained. No automatic deduplication, normalized hourly SQL table, scheduled downloads, or aggregation yet. Each explicit save creates a snapshot. Imported data is operator supplied, not authenticated against source. Live external access is not covered by deterministic CI; run manual tests with real site coordinates and a verified station. Review provider licenses and attribution before redistribution.
