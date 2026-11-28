@@ -1,5 +1,6 @@
 import os, json, logging, math
 import inventory
+import weather
 from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 import psycopg
@@ -76,8 +77,9 @@ async def lifespan(app):
     yield
     client.disconnect()
     client.loop_stop()
-app=FastAPI(title="Garden Center",version="0.3.0",lifespan=lifespan)
+app=FastAPI(title="Garden Center",version="0.4.0-dev",lifespan=lifespan)
 app.include_router(inventory.router)
+app.include_router(weather.router)
 @app.get("/")
 def home():
     return FileResponse("frontend/dist/index.html")

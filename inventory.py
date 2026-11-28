@@ -137,3 +137,14 @@ def effective_policy(c,site,device):
 @router.get("/{site}/profiles/{device}/policy")
 def policy(site:str,device:str):
     with connect() as c:return effective_policy(c,site,device)
+
+@router.put("/sites/{site}/location")
+def update_location(site:str,p:Site):
+    if p.id!=site:raise HTTPException(422,"Site identity mismatch")
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:ZoneInfo(p.timezone)
+    except (ZoneInfoNotFoundError,ValueError):raise HTTPException(422,"Invalid IANA timezone")
+    with connect() as c:
+        row=c.execute("UPDATE sites SET name=%s,timezone=%s,latitude=%s,longitude=%s WHERE id=%s RETURNING *",(p.name,p.timezone,p.latitude,p.longitude,site)).fetchone()
+        if not row:raise HTTPException(404,"Site not found")
+        return row
