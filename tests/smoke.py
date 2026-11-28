@@ -36,3 +36,12 @@ sensor=get(prefix+"/sensors")[0]
 cal=write("/api/design/sensors/"+sensor["id"]+"/calibrations",{"metric":"air_temperature","scale":1,"offset_value":0.2})
 assert get("/api/design/sensors/"+sensor["id"]+"/calibrations")[0]["id"]==cal["id"]
 print("Design inventory and policy checks passed")
+
+assert len(get("/api/external/providers"))==5
+sample={"source_ref":"synthetic-test","model":"test fixture","latitude":0,"longitude":0,"rows":[{"metric":"soil_temperature","unit":"degC","value":12,"valid_time":"2020-01-01T00:00:00Z","depth_top_cm":0,"depth_bottom_cm":7}]}
+saved=write("/api/external/demo-outdoor/import/copernicus-era5-land",sample)
+assert get("/api/external/demo-outdoor/snapshots/"+str(saved["id"]))["payload"]["rows"][0]["value"]==12
+sample["rows"]=[{"metric":"clay","unit":"g/kg","value":300,"depth_top_cm":0,"depth_bottom_cm":5}]
+saved=write("/api/external/demo-outdoor/import/isric-soilgrids",sample)
+assert get("/api/external/demo-outdoor/snapshots/"+str(saved["id"]))["provider"]=="isric-soilgrids"
+print("External snapshot persistence checks passed")

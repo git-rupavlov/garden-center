@@ -7,6 +7,7 @@ from threading import Lock
 from time import monotonic
 from fastapi import APIRouter, HTTPException, Query
 from inventory import connect
+from external import store
 router=APIRouter(prefix="/api/weather",tags=["External weather"])
 FORECAST="https://api.open-meteo.com/v1/forecast"
 ARCHIVE="https://archive-api.open-meteo.com/v1/archive"
@@ -31,7 +32,7 @@ def fetch(url,params):
         cache[key]=(monotonic(),payload)
     return payload
 @router.get("/{site}")
-def weather(site:str,kind:str=Query("forecast",pattern="^(forecast|reanalysis)$"),start:date|None=None,end:date|None=None):
+def weather(site:str,kind:str=Query("forecast",pattern="^(forecast|reanalysis)$"),start:date|None=None,end:date|None=None,persist:bool=False):
     with connect() as c:
         location=c.execute("SELECT latitude,longitude FROM sites WHERE id=%s",(site,)).fetchone()
     if not location:raise HTTPException(404,"Unknown site")
@@ -51,4 +52,5 @@ def weather(site:str,kind:str=Query("forecast",pattern="^(forecast|reanalysis)$"
         params.update(hourly=HISTORICAL,start_date=start.isoformat(),end_date=end.isoformat(),models="era5_seamless")
         model="era5_seamless"
     data=fetch(url,params)
-    return {"provider":"Open-Meteo","data_class":kind,"model":model,"requested_coordinates":location,"data":data}
+    saved=store(site,"open-meteo",kind,model,url,{"request":params},data) if persist else None
+    return {"snapshot":saved,"provider":"Open-Meteo","data_class":kind,"model":model,"requested_coordinates":location,"data":data}
