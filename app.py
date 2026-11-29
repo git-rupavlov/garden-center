@@ -3,12 +3,12 @@ import inventory
 import weather
 import external
 import journal
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from contextlib import asynccontextmanager
 import psycopg
 from psycopg.rows import dict_row
 import paho.mqtt.client as mqtt
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, AwareDatetime, Field
@@ -129,3 +129,14 @@ def issues(site: str):
         elif r["metric"]=="air_temperature" and r["value"]<=p["frost_c"]:
             result.append({"severity":"warning","message":r["sensor"]+" near freezing"})
     return result
+
+@app.get("/api/history/range")
+def history_range(site:str,start:date,end:date,resolution:str=Query("day",pattern="^(hour|day|month)$")):
+    if end<start or (end-start).days>366*40 or (resolution=="hour" and (end-start).days>366):
+        raise HTTPException(422,"Invalid range; hourly maximum 367 days, daily/monthly maximum 40 years")
+    with connect() as c:
+        return c.execute("""SELECT date_trunc(%s,ts AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS ts,
+        device,sensor,metric,depth_cm,avg(value) AS value,min(value) AS minimum,max(value) AS maximum,
+        count(*) AS samples,unit FROM readings WHERE site=%s AND ts >= (%s::date::timestamp AT TIME ZONE 'UTC')
+        AND ts < ((%s::date+1)::timestamp AT TIME ZONE 'UTC') GROUP BY 1,2,3,4,5,10 ORDER BY 1""",
+        (resolution,site,start,end)).fetchall()
