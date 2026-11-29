@@ -45,3 +45,16 @@ sample["rows"]=[{"metric":"clay","unit":"g/kg","value":300,"depth_top_cm":0,"dep
 saved=write("/api/external/demo-outdoor/import/isric-soilgrids",sample)
 assert get("/api/external/demo-outdoor/snapshots/"+str(saved["id"]))["provider"]=="isric-soilgrids"
 print("External snapshot persistence checks passed")
+
+from datetime import datetime,timezone
+today=datetime.now(timezone.utc).date().isoformat()
+j="/api/journal/demo-outdoor"
+cycle=write(j+"/cycles",{"crop":"Tomato","variety":"Test","season":2026,"zone_id":bed["id"]})
+event=write(j+"/events",{"cycle_id":cycle["id"],"event_date":today,"kind":"sowing","note":"Test"})
+assert any(x["id"]==event["id"] for x in get(j+"/events?start="+today+"&end="+today))
+write(j+"/events/"+event["id"],{"cycle_id":cycle["id"],"event_date":today,"kind":"germination","note":"Updated"},"PUT")
+assert any(x["id"]==event["id"] and x["kind"]=="germination" for x in get(j+"/events"))
+assert get("/api/history/range?site=demo-outdoor&start="+today+"&end="+today+"&resolution=day")
+write(j+"/events/"+event["id"],{},"DELETE")
+assert not any(x["id"]==event["id"] for x in get(j+"/events"))
+print("Journal and absolute history range checks passed")
