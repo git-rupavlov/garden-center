@@ -2,6 +2,7 @@ import os, json, logging, math
 import inventory
 import weather
 import external
+import journal
 from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 import psycopg
@@ -41,6 +42,7 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS readings_site_time ON readings(site,ts DESC)")
         inventory.initialize(c)
         external.initialize(c)
+        journal.initialize(c)
 def ingest(topic, payload):
     parts = topic.split("/")
     if len(parts)!=5 or parts[:2]!=["agro","v1"] or parts[4]!="telemetry":
@@ -83,6 +85,7 @@ app=FastAPI(title="Garden Center",version="0.4.0-dev",lifespan=lifespan)
 app.include_router(inventory.router)
 app.include_router(weather.router)
 app.include_router(external.router)
+app.include_router(journal.router)
 @app.get("/")
 def home():
     return FileResponse("frontend/dist/index.html")
